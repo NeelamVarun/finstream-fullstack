@@ -96,7 +96,7 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/azure_key
+          printf '%s' "$SSH_PRIVATE_KEY" | base64 --decode > ~/.ssh/azure_key
           chmod 600 ~/.ssh/azure_key
           ssh-keyscan -H "$AZURE_VM_HOST" >> ~/.ssh/known_hosts
 
