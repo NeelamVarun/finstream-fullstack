@@ -72,6 +72,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      APP_AI_URL: http://ai-service:8000
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
@@ -81,6 +82,15 @@ services:
         condition: service_healthy
       kafka:
         condition: service_started
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: finstream-ai
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
 
   frontend:
     build:

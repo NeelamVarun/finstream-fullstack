@@ -45,6 +45,8 @@ spring:
 
 server:
   port: 8082
+  error:
+    include-message: always
 
 app:
   jwt:
@@ -55,6 +57,8 @@ app:
   autopay:
     cron: "0 0 9 * * *"
     timezone: "Asia/Kolkata"
+  ai:
+    url: ${APP_AI_URL:http://localhost:8000}
 
 management:
   endpoints:

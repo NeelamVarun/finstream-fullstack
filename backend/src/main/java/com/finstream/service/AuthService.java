@@ -55,7 +55,7 @@ public class AuthService {
         // Public registration can only create customers
         user.setRole("CUSTOMER");
 
-        users.save(user);
+        user = users.save(user);
 
         Account account = new Account();
 
@@ -68,16 +68,16 @@ public class AuthService {
         account.setStatus("ACTIVE");
         account.setKycStatus("PENDING");
 
-        accounts.save(account);
+        Account savedAccount = accounts.saveAndFlush(account);
 
         if (request.initialDeposit() != null && request.initialDeposit().compareTo(BigDecimal.ZERO) > 0) {
             BankTransaction openingTx = new BankTransaction();
-            openingTx.setToAccount(account);
+            openingTx.setToAccount(savedAccount);
             openingTx.setAmount(request.initialDeposit());
             openingTx.setCategory("OPENING_BALANCE");
             openingTx.setDescription("Initial deposit");
             openingTx.setStatus("SETTLED");
-            openingTx.setIdempotencyKey("opening-" + account.getId());
+            openingTx.setIdempotencyKey("opening-" + savedAccount.getId());
             transactions.save(openingTx);
         }
 

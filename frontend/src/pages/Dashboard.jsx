@@ -5,7 +5,7 @@ import {
   Check, Copy, CreditCard, Download, Eye, EyeOff, FlaskConical, Globe,
   IndianRupee, KeyRound, Landmark, Lock, LogOut, Plus, Printer, RefreshCw,
   Search, Send, Share2, ShieldCheck, ShoppingBag, SlidersHorizontal,
-  Snowflake, CalendarClock, Wallet, X, XCircle
+  Snowflake, Sparkles, CalendarClock, Trash2, Wallet, X, XCircle
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
@@ -94,6 +94,20 @@ export default function Dashboard() {
   const [poolType, setPoolType] = useState('FIXED')
   const [threadPoolSize, setThreadPoolSize] = useState(4)
   const [batchResult, setBatchResult] = useState(null)
+
+  // Ask FinStream AI (BYOK Gemini) state
+  const [aiOpen, setAiOpen] = useState(false)
+  const [geminiKey, setGeminiKey] = useState(() => sessionStorage.getItem('finstream_gemini_key') || '')
+  const [keyInput, setKeyInput] = useState('')
+  const [aiQuestion, setAiQuestion] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const [aiMessages, setAiMessages] = useState([
+    {
+      role: 'assistant',
+      text: 'Hi! I am FinStream AI. Ask me about your balance, monthly budget, or recent spending.'
+    }
+  ])
 
   async function load() {
     try {
@@ -572,6 +586,51 @@ export default function Dashboard() {
       } finally {
         setBusy(false)
       }
+    }
+  }
+
+  function saveGeminiKey(e) {
+    e.preventDefault()
+    const trimmed = keyInput.trim()
+    if (trimmed.length < 10) {
+      setAiError('Please enter a valid Gemini API key.')
+      return
+    }
+    sessionStorage.setItem('finstream_gemini_key', trimmed)
+    setGeminiKey(trimmed)
+    setKeyInput('')
+    setAiError('')
+  }
+
+  function clearGeminiKey() {
+    sessionStorage.removeItem('finstream_gemini_key')
+    setGeminiKey('')
+    setAiError('')
+  }
+
+  async function askAi(questionText) {
+    const q = (questionText ?? aiQuestion).trim()
+    if (!q || !geminiKey || aiBusy) return
+
+    setAiError('')
+    setAiMessages(prev => [...prev, { role: 'user', text: q }])
+    if (!questionText) setAiQuestion('')
+    setAiBusy(true)
+
+    try {
+      const res = await api.post('/ai/ask', {
+        question: q,
+        geminiApiKey: geminiKey
+      })
+      setAiMessages(prev => [
+        ...prev,
+        { role: 'assistant', text: res.data.reply }
+      ])
+    } catch (err) {
+      const msg = err.response?.data?.message || err.response?.data?.detail || 'Could not reach FinStream AI.'
+      setAiError(msg)
+    } finally {
+      setAiBusy(false)
     }
   }
 
@@ -1739,6 +1798,135 @@ export default function Dashboard() {
           })()}
         </section>
       </main>
+
+      <button
+        type="button"
+        className="ai-fab"
+        onClick={() => setAiOpen(true)}
+        title="Ask FinStream AI"
+      >
+        <Sparkles size={17} />
+        <span>Ask FinStream AI</span>
+      </button>
+
+      {aiOpen && (
+        <div className="drawer-backdrop" onClick={() => !aiBusy && setAiOpen(false)}>
+          <aside className="sandbox-drawer ai-drawer" onClick={e => e.stopPropagation()}>
+            <div className="modal-head">
+              <div>
+                <span className="eyebrow">GEMINI BYOK ASSISTANT</span>
+                <h3>Ask FinStream AI</h3>
+              </div>
+              <div className="panel-head-actions">
+                {geminiKey && (
+                  <button
+                    type="button"
+                    className="balance-icon-btn"
+                    onClick={clearGeminiKey}
+                    title="Clear or change Gemini key"
+                  >
+                    <Trash2 size={12} /> Change Key
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => !aiBusy && setAiOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {!geminiKey ? (
+              <form onSubmit={saveGeminiKey} className="ai-key-gate">
+                <div className="channel-icon">
+                  <KeyRound size={18} />
+                </div>
+                <h4>Enter your Gemini API Key</h4>
+                <p className="muted tiny">
+                  FinStream uses your own Google Gemini API key for this session only (never stored on the server).
+                </p>
+
+                {aiError && <div className="error-banner">{aiError}</div>}
+
+                <label>
+                  Gemini API Key
+                  <input
+                    type="password"
+                    placeholder="AIza..."
+                    value={keyInput}
+                    onChange={e => setKeyInput(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </label>
+
+                <button type="submit" className="primary-btn">
+                  Unlock FinStream AI <Sparkles size={15} />
+                </button>
+              </form>
+            ) : (
+              <div className="ai-chat-body">
+                <div className="ai-chips">
+                  {[
+                    'Summarize my spending this month',
+                    'Where am I spending the most?',
+                    'Am I within my monthly budget?'
+                  ].map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className="ai-chip"
+                      disabled={aiBusy}
+                      onClick={() => askAi(chip)}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="ai-messages">
+                  {aiMessages.map((m, idx) => (
+                    <div key={idx} className={`ai-bubble ${m.role}`}>
+                      {m.text}
+                    </div>
+                  ))}
+                  {aiBusy && (
+                    <div className="ai-bubble assistant muted">
+                      Analyzing your account activity...
+                    </div>
+                  )}
+                </div>
+
+                {aiError && <div className="error-banner">{aiError}</div>}
+
+                <form
+                  className="ai-input-row"
+                  onSubmit={e => {
+                    e.preventDefault()
+                    askAi()
+                  }}
+                >
+                  <input
+                    placeholder="Ask about your balance, spending, or budget..."
+                    value={aiQuestion}
+                    onChange={e => setAiQuestion(e.target.value)}
+                    disabled={aiBusy}
+                  />
+                  <button
+                    type="submit"
+                    className="primary-btn"
+                    disabled={aiBusy || !aiQuestion.trim()}
+                  >
+                    <Send size={15} />
+                  </button>
+                </form>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
 
       {simOpen && (
         <div className="drawer-backdrop" onClick={() => !simBusy && setSimOpen(false)}>

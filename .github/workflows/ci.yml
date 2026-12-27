@@ -1,5 +1,5 @@
 
-name: FinStream CI
+name: FinStream CI/CD
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
       - name: Build React frontend
         run: npm run build --prefix frontend
 
-  publish-images:
+  publish-and-deploy:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -79,3 +79,31 @@ jobs:
           tags: |
             ghcr.io/neelamvarun/finstream-frontend:latest
             ghcr.io/neelamvarun/finstream-frontend:${{ github.sha }}
+
+      - name: Build and push AI image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ai-service
+          push: true
+          tags: |
+            ghcr.io/neelamvarun/finstream-ai:latest
+            ghcr.io/neelamvarun/finstream-ai:${{ github.sha }}
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.AZURE_SSH_PRIVATE_KEY }}
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/azure_key
+          chmod 600 ~/.ssh/azure_key
+          ssh-keyscan -H "$AZURE_VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy to Azure VM
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+        run: |
+          ssh -i ~/.ssh/azure_key "$AZURE_VM_USER@$AZURE_VM_HOST" \
+            'cd /home/azureuser/finstream && docker compose --env-file .env.prod -f docker-compose.azure.yml pull backend frontend ai-service && docker compose --env-file .env.prod -f docker-compose.azure.yml up -d'

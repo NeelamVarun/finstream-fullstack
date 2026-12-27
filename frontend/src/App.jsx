@@ -35,9 +35,14 @@ function AppView() {
     const token = sessionStorage.getItem('finstream_token')
     if (!token) return
 
+    const defaultWsUrl =
+      window.location.port === '5173'
+        ? 'ws://localhost:8082/ws'
+        : `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}/ws`
+
     const client = new Client({
       brokerURL:
-        import.meta.env.VITE_WS_URL || 'ws://localhost:8082/ws',
+        import.meta.env.VITE_WS_URL || defaultWsUrl,
 
       connectHeaders: {
         Authorization: `Bearer ${token}`
